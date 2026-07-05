@@ -1,0 +1,84 @@
+.container {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: #fff;
+  padding: 10px 16px;
+  border-radius: 6px;
+  border: 1px solid #ddd;
+}
+
+.textWrapper {
+  flex: 1;
+  margin-right: 16px;
+}
+
+.editForm {
+  display: flex;
+  gap: 8px;
+}
+
+.inlineInput {
+  padding: 4px 8px;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  font-size: 14px;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.itemName {
+  font-weight: 500;
+}
+
+.controls {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.divider {
+  border: none;
+  border-left: 1px solid #eee;
+  height: 20px;
+  margin: 0 4px;
+}
+
+/* Кнопки действий */
+.btn {
+  border: none;
+  padding: 6px 12px;
+  border-radius: 4px;
+  color: #fff;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: bold;
+}
+
+.btnSave { background: #22c55e; }
+.btnCancel { background: #ccc; color: #333; }
+.btnEdit { background: #0070f3; }
+.btnDelete { background: #ef4444; }
+
+/* Стрелочки */
+.btnArrow {
+  background: #f0f0f0;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  cursor: pointer;
+  padding: 4px 8px;
+  font-size: 12px;
+  color: #333;
+  transition: opacity 0.2s;
+}
+
+.btnArrow:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}

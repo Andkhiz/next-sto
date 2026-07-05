@@ -1,0 +1,58 @@
+version: '3.8'
+
+services:
+  # Сервер базы данных PostgreSQL
+  postgres_db:
+    image: postgres:16-alpine
+    container_name: nextjs_postgres_db_sto
+    restart: always
+    environment:
+      POSTGRES_USER: myuser
+      POSTGRES_PASSWORD: mysecretpassword
+      POSTGRES_DB: next_db_sto
+    ports:
+      - "5433:5432"
+    volumes:
+      - ./postgres_data:/var/lib/postgresql/data
+
+     # СЛУЖЕБНЫЙ КОНТЕЙНЕР ДЛЯ МИГРАЦИЙ
+  db_migrations:
+    image: node:22-alpine
+    container_name: nextjs_db_migration
+    working_dir: /app
+    volumes:
+      - ./prisma:/app/prisma
+      - ./prisma.config.docker.js:/app/prisma.config.js
+    environment:
+      - DATABASE_URL=postgresql://myuser:mysecretpassword@postgres_db:5432/next_db_sto?schema=public
+    command: >
+      sh -c "
+        echo 'Waiting for Postgres...' &&
+        while ! nc -z postgres_db 5432; do sleep 1; done &&
+        echo 'Installing Prisma Local Packages...' &&
+        npm install prisma@7.8.0 @prisma/config@7.8.0 &&
+        echo 'Postgres is up! Running migrate deploy...' &&
+        npx prisma migrate deploy
+      "
+    depends_on:
+      - postgres_db
+
+
+
+  # Веб-приложение Next.js
+  web_app:
+    build:
+      # ИЗМЕНЕНО: контекст теперь сборка из текущей папки
+      context: .
+      dockerfile: Dockerfile
+    container_name: nextjs_sto
+    restart: always
+    ports:
+      - "3010:3000"
+    environment:
+      - DATABASE_URL=postgresql://myuser:mysecretpassword@postgres_db:5432/next_db_sto?schema=public
+    depends_on:
+      postgres_db:
+        condition: service_started
+      db_migrations:
+        condition: service_completed_successfully

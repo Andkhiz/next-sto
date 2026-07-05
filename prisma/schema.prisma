@@ -1,0 +1,171 @@
+datasource db {
+  provider = "postgresql"
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum UserRole {
+  MANAGER
+  MASTER
+  ADMIN
+}
+
+enum OrderStatus {
+  CREATED
+  DIAGNOSTIC
+  AGREEMENT
+  IN_PROGRESS
+  COMPLETED
+  ISSUED
+}
+
+enum ConditionStatus {
+  SKIP    // Пропуск / Не осмотрено
+  GREEN   // Хорошо (бывший ОК)
+  YELLOW  // Внимание
+  RED     // Менять
+}
+
+model User {
+  id             String     @id @default(uuid())
+  name           String
+  email          String     @unique
+  phone          String?
+  role           UserRole   @default(MASTER)
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+  performedWorks WorkItem[]
+}
+
+model Client {
+  id        String     @id @default(uuid())
+  name      String
+  phones     String[]
+  email     String?
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+  cars      CarOwner[] // Связь с автомобилями через таблицу владения
+  orders    Order[]
+}
+
+enum FuelType {
+  PETROL // Бензин
+  DIESEL // Дизель
+  ELECTRIC // Электро
+  HYBRID // Гибрид
+}
+
+model Car {
+  id           String     @id @default(uuid())
+  make         String  // Марка авто
+  model        String  // модель
+  year         Int    // год 
+  vin          String? 
+  licensePlate String   // Госномер
+  engineVolume Decimal?   @db.Decimal(3, 1) // Объем двигателя, например: 2.0, 4.4, 1.6
+  fuelType     FuelType? // Тип топлива (бензин/дизель)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+  clients      CarOwner[] // Связь с клиентами
+  orders       Order[]
+}
+
+// Таблица связей: хранит кто и к какой машине имеет отношение
+model CarOwner {
+  id       String @id @default(uuid())
+  carId    String
+  car      Car    @relation(fields: [carId], references: [id], onDelete: Cascade)
+  clientId String
+  client   Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  // Тот самый один флаг: true — актуальный владелец/водитель сейчас, 
+  // false — машина продана, связь осталась только для истории
+  isCurrent Boolean @default(true)
+
+  createdAt DateTime @default(now())
+
+  @@unique([carId, clientId]) // Защита от создания дубликатов одинаковых связей
+}
+
+model Order {
+  id          String          @id @default(uuid())
+  clientId    String
+  client      Client          @relation(fields: [clientId], references: [id])
+  carId       String
+  car         Car             @relation(fields: [carId], references: [id])
+  status      OrderStatus     @default(CREATED)
+  mileage     Int
+  totalPrice  Decimal         @default(0.00) @db.Decimal(10, 2)
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+  diagnostics DiagnosticCard?
+  workItems   WorkItem[]
+}
+
+// карта диагностики
+model DiagnosticCard {
+  id              String             @id @default(uuid())
+  orderId         String             @unique
+  order           Order              @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  createdAt       DateTime           @default(now())
+  recommendations String[]           @db.Text
+  
+  // Связь с динамическими результатами проверки
+  results         DiagnosticResult[]
+}
+
+//  Справочник узлов ходовой части (заполняется один раз в БД)
+model InspectionItem {
+  id        String             @id @default(uuid())
+  name      String             @unique // Например: "Передние амортизаторы", "Шаровые опоры"
+  sortOrder Int                @default(0) // порядок отображения
+  createdAt DateTime           @default(now())
+  results   DiagnosticResult[]
+  services  PriceList[]        // связь узел ходовой со справочником работ
+}
+
+
+// 2. Справочник работ с ценами (добавляем)
+model PriceList {
+  id               String          @id @default(uuid())
+  title            String          @unique // Например: "Замена передних амортизаторов"
+  price            Decimal         @db.Decimal(10, 2) // Стоимость работы
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+
+  // СВЯЗЬ: К какому узлу ходовой относится эта работа
+  inspectionItemId String?
+  inspectionItem   InspectionItem? @relation(fields: [inspectionItemId], references: [id], onDelete: SetNull)
+}
+
+//  Результат проверки конкретного узла в конкретной карте
+model DiagnosticResult {
+  id               String          @id @default(uuid())
+  diagnosticCardId String
+  diagnosticCard   DiagnosticCard  @relation(fields: [diagnosticCardId], references: [id], onDelete: Cascade)
+  
+  inspectionItemId String
+  inspectionItem   InspectionItem  @relation(fields: [inspectionItemId], references: [id], onDelete: Restrict)
+  
+  status           ConditionStatus @default(GREEN) // OK, Внимание, Менять
+  comment          String?         // Текстовое поле-заметка мастера по конкретному узлу
+}
+
+
+model WorkItem {
+  id         String   @id @default(uuid())
+  orderId    String
+  order      Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  masterId   String?
+  master     User?    @relation(fields: [masterId], references: [id])
+  title      String
+  isService  Boolean  @default(true)
+  quantity   Int      @default(1)
+  price      Decimal  @db.Decimal(10, 2)
+  isApproved Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  // НАШЕ НОВОЕ ПОЛЕ: Хранит ID из прайс-листа для восстановления галочек
+  priceListId String?
+}
