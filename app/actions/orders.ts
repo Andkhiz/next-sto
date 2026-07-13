@@ -1,66 +1,109 @@
 'use server'
 
-import { prisma } from '@/app/db'
+// Импортируем настроенную Prisma из вашего синглтона db.ts
+import { prisma } from '@/app/db' 
+import { revalidatePath } from 'next/cache'
 
-interface SaveServiceItem {
-  priceListId: string
-  price: number
+interface PriceListServiceInput {
+  priceListId: string;
+  price: number;
 }
 
-interface SaveOrderServicesInput {
-  orderId: string
-  services: SaveServiceItem[] // Принимаем массив объектов с кастомными ценами
+interface CustomItemInput {
+  title: string;
+  price: number;
+  quantity: number;
 }
 
-export async function saveOrderServicesFromDiagnostics({ orderId, services }: SaveOrderServicesInput) {
-  // Вытягиваем оригинальные названия из прайса для сохранения в смету
-  const priceListItems = await prisma.priceList.findMany({
-    where: { id: { in: services.map(s => s.priceListId) } }
-  })
+interface SaveOrderServicesParams {
+  orderId: string;
+  services: PriceListServiceInput[];
+  customItems: CustomItemInput[];
+}
 
-  return await prisma.$transaction(async (tx) => {
-    // 1. Удаляем старые работы по этому заказу
-    await tx.workItem.deleteMany({
-      where: { orderId }
-    })
+export async function saveOrderServicesFromDiagnostics({
+  orderId,
+  services,
+  customItems,
+}: SaveOrderServicesParams) {
+  try {
+    // Используем ваш импортированный prisma клиент внутри транзакции
+    await prisma.$transaction(async (tx) => {
+      
+      // 1. Находим человеческие названия для позиций из прайс-листа
+      const priceListIds = services.map((s) => s.priceListId);
+      const dbPrices = await tx.priceList.findMany({
+        where: { id: { in: priceListIds } },
+        select: { id: true, title: true },
+      });
 
-    // 2. Создаем новые записи, используя кастомную цену с фронтенда
-    await Promise.all(
-      services.map((item) => {
-        const originalService = priceListItems.find(p => p.id === item.priceListId)
-        
-        return tx.workItem.create({
-          data: {
-            orderId,
-            priceListId: item.priceListId, // Обязательно сохраняем связь для восстановления галочек
-            title: originalService?.title || 'Услуга СТО',
-            price: item.price, // ЗАПИСЫВАЕМ ОТРЕДАКТИРОВАННУЮ МЕНЕДЖЕРОМ ЦЕНУ
-            quantity: 1,
-            isService: true,
-            isApproved: true
-          }
-        })
-      })
-    )
+      const priceTitleMap = new Map(dbPrices.map((p) => [p.id, p.title]));
 
-    // 3. Пересчитываем общую итоговую сумму заказ-наряда
-    const allItems = await tx.workItem.findMany({
-      where: { orderId }
-    })
+      // 2. Очищаем старые утвержденные работы по заказ-наряду
+      await tx.workItem.deleteMany({
+        where: {
+          orderId: orderId,
+          isApproved: true, 
+        },
+      });
 
-    const newTotal = allItems.reduce(
-      (sum, item) => sum + (Number(item.price) * item.quantity),
-      0
-    )
+      // 3. Подготавливаем массив записей из прайс-листа
+      const priceListWorkItems = services.map((s) => {
+        const title = priceTitleMap.get(s.priceListId) || 'Работа из прайс-листа';
+        return {
+          orderId: orderId,
+          priceListId: s.priceListId,
+          title: title,
+          price: s.price,
+          quantity: 1,
+          isService: true,
+          isApproved: true,
+        };
+      });
 
-    // 4. Обновляем totalPrice в заказе
-    const updatedOrder = await tx.order.update({
+      // 4. Подготавливаем массив кастомных записей (введенных менеджером вручную)
+      const customWorkItems = customItems.map((item) => ({
+        orderId: orderId,
+        priceListId: null,
+        title: item.title,
+        price: item.price,
+        quantity: item.quantity,
+        isService: true,
+        isApproved: true,
+      }));
+
+      const allWorkItemsToInsert = [...priceListWorkItems, ...customWorkItems];
+
+      if (allWorkItemsToInsert.length > 0) {
+        // Массово создаем записи
+        await tx.workItem.createMany({
+          data: allWorkItemsToInsert,
+        });
+      }
+
+      // 5. Пересчитываем итоговую сумму заказа в базе данных
+      const orderWorks = await tx.workItem.findMany({
+        where: { orderId: orderId, isApproved: true },
+        select: { price: true, quantity: true },
+      });
+
+      const totalAmount = orderWorks.reduce((sum, item) => {
+        return sum + Number(item.price) * (item.quantity || 1);
+      }, 0);
+
+      // Обновляем заказ-наряд
+      await tx.order.update({
         where: { id: orderId },
-        data: { totalPrice: newTotal },
-        include: { workItems: true }
-        })
+        data: { totalPrice: totalAmount },
+      });
+    });
 
-    // ИСПРАВЛЕНИЕ: Очищаем возвращаемый объект заказа от Decimal перед отправкой на клиент
-    return JSON.parse(JSON.stringify(updatedOrder))
-  })
+    // Перезагружаем кэш страницы, чтобы клиент мгновенно увидел новые данные из базы
+    revalidatePath('/history'); 
+    return { success: true };
+
+  } catch (error) {
+    console.error('Ошибка сохранения сметы на бэкенде:', error);
+    throw new Error('Не удалось сохранить изменения в заказ-наряд');
+  }
 }

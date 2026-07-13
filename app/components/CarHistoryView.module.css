@@ -350,3 +350,110 @@
   text-align: right;
   font-weight: 500;
 }
+
+/* Контейнер строки с чекбоксом и ценой */
+.checkboxLabel {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 2px 0;
+}
+
+/* Дефолтный инпут цены (когда чекбокс не выбран) */
+.priceInput {
+  width: 60px;
+  padding: 2px 4px;
+  font-size: 12px;
+  border-radius: 4px;
+  text-align: right;
+  border: 1px solid #ccc;
+  background: #f5f5f5;
+}
+
+/* Активный инпут цены (когда чекбокс выбран) */
+.priceInputChecked {
+  border: 1px solid #0070f3;
+  background: #fff;
+}
+
+/* Символ валюты */
+.currencySign {
+  font-size: 12px;
+  font-weight: bold;
+}
+
+.badgeRed {
+  background: #fed7d7;
+  color: #e53e3e;
+}
+
+.badgeYellow {
+  background: #fef3c7;
+  color: #d97706;
+}
+
+/* Стили строк чекбоксов */
+.checkboxLabel {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 2px 0;
+}
+
+/* Настройки полей ввода цен */
+.priceInput {
+  width: 60px;
+  padding: 2px 4px;
+  font-size: 12px;
+  border-radius: 4px;
+  text-align: right;
+  transition: border-color 0.15s, background-color 0.15s;
+}
+
+.priceInputChecked {
+  border: 1px solid #0070f3;
+  background: #fff;
+}
+
+.priceInputDisabled {
+  border: 1px solid #ccc;
+  background: #f5f5f5;
+}
+
+.currencySign {
+  font-size: 12px;
+  font-weight: bold;
+}
+
+/* Бейджи статусов (заменили инлайн-стили фона и цвета) */
+.badge {
+  padding: 3px 8px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.badgeRed {
+  background: #fed7d7;
+  color: #e53e3e;
+}
+
+.badgeYellow {
+  background: #feebc8;
+  color: #dd6b20;
+}
+
+/* Стили заголовков и ячеек таблицы */
+.thName {
+  padding: 6px 0;
+  text-align: left;
+}
+
+/* Если thQty и thPrice не были описаны, выравниваем их содержимое */
+.thQty, .tdQty {
+  text-align: center;
+}
+
+.thPrice, .tdPrice {
+  text-align: right;
+}
